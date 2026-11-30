@@ -1,85 +1,28 @@
 name: Publish to Comfy registry
-
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Published GitHub release tag to publish
-        required: true
-        type: string
   push:
     branches:
       - main
+      - master
     paths:
-      - ".github/workflows/publish.yml"
+      - "pyproject.toml"
 
 permissions:
-  contents: read
   issues: write
-
-concurrency:
-  group: comfy-registry-${{ inputs.tag || github.sha }}
-  cancel-in-progress: false
 
 jobs:
   publish-node:
     name: Publish Custom Node to registry
     runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'xmarre' }}
-
     steps:
-      - name: Check out workflow source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with:
-          persist-credentials: false
-
-      - name: Resolve and validate published release tag
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUESTED_TAG: ${{ inputs.tag }}
-        shell: bash
-        run: |
-          if [[ -n "${REQUESTED_TAG}" ]]; then
-            tag="${REQUESTED_TAG}"
-          else
-            version="$(python -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
-            tag="v${version}"
-          fi
-
-          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: ${tag}" >&2
-            exit 1
-          fi
-
-          is_draft="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq '.isDraft')"
-          if [[ "${is_draft}" != "false" ]]; then
-            echo "Release ${tag} is not published." >&2
-            exit 1
-          fi
-
-          gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq '.sha' >/dev/null
-          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-
-      - name: Check out released code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
           submodules: true
-          ref: ${{ steps.release.outputs.tag }}
-
-      - name: Verify package version matches release tag
-        env:
-          TAG: ${{ steps.release.outputs.tag }}
-        shell: bash
-        run: |
-          version="$(python -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
-          if [[ "v${version}" != "${TAG}" ]]; then
-            echo "Release tag ${TAG} does not match project version v${version}." >&2
-            exit 1
-          fi
-
       - name: Publish Custom Node
-        uses: Comfy-Org/publish-node-action@0eb6cd742945443bee7f79eeddd4f732780029a1 # v1
+        uses: Comfy-Org/publish-node-action@v1
         with:
+          ## Add your own personal access token to your Github Repository secrets and reference it here.
           personal_access_token: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
